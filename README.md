@@ -1,4 +1,3 @@
-```markdown
 # Facial Recognition Attendance System
 
 A lightweight facial-recognition based attendance system built with OpenCV, scikit-learn (KNN), and Streamlit for a simple dashboard.  
