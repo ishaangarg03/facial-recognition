@@ -1,69 +1,128 @@
-from sklearn.neighbors import KNeighborsClassifier
 import cv2
-import pickle
 import numpy as np
+import pickle
 import os
-import csv
-import time
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
 from datetime import datetime
-from win32com.client import Dispatch
+import win32com.client
 
 def speak(text):
-    speak = Dispatch("SAPI.SpVoice")
-    speak.Speak(text)
+    speaker = win32com.client.Dispatch("SAPI.SpVoice")
+    speaker.Speak(text)
 
-video = cv2.VideoCapture(0)
-facedetect = cv2.CascadeClassifier('attendence system\\data\\haarcascade_frontalface_default.xml')
 
-# Load labels and faces data
-with open('attendence system\\data\\names.pkl', 'rb') as w:
-    labels = pickle.load(w)
-with open('attendence system\\data\\faces_data.pkl', 'rb') as f:
-    faces, face_labels = pickle.load(f)
+# Paths
+DATA_DIR = os.path.join("attendence system", "data")
+ATT_DIR = os.path.join("attendence system", "Attendance")
 
-# Convert faces to a numpy array
-faces = np.array(faces)
+os.makedirs(ATT_DIR, exist_ok=True)
 
-print('Shape of Faces matrix --> ', faces.shape)
-print('Shape of Labels array --> ', len(labels))
+faces_file = os.path.join(DATA_DIR, "faces_data.pkl")
+labels_file = os.path.join(DATA_DIR, "labels_per_image.pkl")
+cascade_path = os.path.join(DATA_DIR, "haarcascade_frontalface_default.xml")
 
-# Initialize and train KNN model
-knn = KNeighborsClassifier(n_neighbors=5)
-knn.fit(faces, face_labels)
+# Load Data
+with open(faces_file, "rb") as f:
+    faces_all = pickle.load(f)
 
-img_background = cv2.imread("background.png")
+with open(labels_file, "rb") as f:
+    labels_all = pickle.load(f)
 
-col_names = ['NAME', 'TIME']
+# Validation
+if len(faces_all) != len(labels_all):
+    print("Mismatch between faces and labels!")
+    print("Faces:", len(faces_all))
+    print("Labels:", len(labels_all))
+    exit()
+
+faces = np.array([face.reshape(-1) for face in faces_all])
+labels = np.array(labels_all)
+
+# Train Classifier
+model = KNeighborsClassifier(n_neighbors=3)
+model.fit(faces, labels)
+
+# Load Cascade
+cascade = cv2.CascadeClassifier(cascade_path)
+if cascade.empty():
+    print("Cascade file load error.")
+    exit()
+
+# Attendance file
+today = datetime.now().strftime("%Y-%m-%d")
+attendance_file = os.path.join(ATT_DIR, f"Attendance_{today}.csv")
+
+if os.path.isfile(attendance_file):
+    df = pd.read_csv(attendance_file)
+else:
+    df = pd.DataFrame(columns=["Name", "Time"])
+
+# Background
+background = cv2.imread("background.png")
+if background is None:
+    print("Error: background.png not found in project folder.")
+    exit()
+
+# Camera
+cap = cv2.VideoCapture(0)
+
+print("Attendance system running...")
+print("Press 'o' to mark attendance.")
+print("Press 'q' to quit.")
 
 while True:
-    ret, frame = video.read()
+    ret, frame = cap.read()
+    if not ret:
+        continue
+
+    small_frame = cv2.resize(frame, (640, 480))  # show webcam inside background
+    background[100:580, 80:720] = small_frame
+
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    detected_faces = facedetect.detectMultiScale(gray, 1.3, 5)
-    for (x, y, w, h) in detected_faces:
-        crop_img = frame[y:y + h, x:x + w, :]
-        resized_img = cv2.resize(crop_img, (50, 50)).flatten().reshape(1, -1)
-        output = knn.predict(resized_img)
-        ts = time.time()
-        date = datetime.fromtimestamp(ts).strftime("%d-%m-%Y")
-        timestamp = datetime.fromtimestamp(ts).strftime("%H:%M-%S")
-        exist = os.path.isfile(f"Attendance\\Attendance_{date}.csv")
-        cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 0, 255), 1)
-        cv2.rectangle(frame, (x, y), (x + w, y + h), (50, 50, 255), 2)
-        cv2.rectangle(frame, (x, y - 40), (x + w, y), (50, 50, 255), -1)
-        cv2.putText(frame, str(output[0]), (x, y - 15), cv2.FONT_HERSHEY_COMPLEX, 1, (255, 255, 255), 1)
-        attendance = [str(output[0]), str(timestamp)]
-    img_background[162:162 + 480, 55:55 + 640] = frame
-    cv2.imshow("Frame", img_background)
-    k = cv2.waitKey(1)
-    if k == ord('o'):
-        speak("Attendance Taken..")
-        time.sleep(5)
-        with open(f"attendence system\Attendance\\Attendance_{date}.csv", "a", newline='') as csvfile:
-            writer = csv.writer(csvfile)
-            if not exist:
-                writer.writerow(col_names)
-            writer.writerow(attendance)
-    if k == ord('q'):
+    faces_detected = cascade.detectMultiScale(gray, 1.3, 5)
+
+    for (x, y, w, h) in faces_detected:
+        face_img = frame[y:y+h, x:x+w]
+        face_resized = cv2.resize(face_img, (50, 50)).reshape(1, -1)
+
+        name = model.predict(face_resized)[0]
+
+        cv2.rectangle(background, (x+80, y+100), (x+w+80, y+h+100), (0, 255, 0), 2)
+        cv2.putText(background, name, (x+80, y+90),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 0), 2)
+
+        detected_name = name
+
+    cv2.imshow("Attendance System", background)
+
+    key = cv2.waitKey(1) & 0xFF
+
+    # Mark attendance
+    if key == ord('o'):
+        if 'detected_name' in locals():
+
+            if detected_name not in df["Name"].values:
+                now = datetime.now().strftime("%H:%M:%S")
+                df = df._append({"Name": detected_name, "Time": now}, ignore_index=True)
+                df.to_csv(attendance_file, index=False)
+
+                message = f"Attendance taken for {detected_name}"
+                print(message)
+                speak(message)
+
+            else:
+                message = f"{detected_name} is already marked present"
+                print(message)
+                speak(message)
+
+    else:
+        print("No face detected to mark attendance.")
+        speak("No face detected to mark attendance")
+
+
+    if key == ord('q'):
         break
-video.release()
+
+cap.release()
 cv2.destroyAllWindows()

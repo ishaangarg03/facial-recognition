@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual env
+venv/
+env/
+.venv/
+
+# Packages
+*.egg
+*.egg-info
+dist/
+build/
+
+# Byte-compiled / caches
+*.pyc
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Data & models (keep out of repo; optionally keep small sample)
+attendence system/data/*.pkl
+attendence system/data/*_*/    # debug per-person folders (optional)
+background.png   # if large - move to assets or keep small version
+
+# Windows speech / pywin32 caches
+*.pkl.backup.*
+
+# If you use git-lfs for large files (see notes)
