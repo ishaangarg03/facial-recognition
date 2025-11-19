@@ -147,9 +147,9 @@ Choose a license (e.g., MIT). Add `LICENSE` to the repo if you want this project
 
 ## Contact
 
-Created by Ishaan (you). For help, open an issue or message me.
+Created by Ishaan. For help, open an issue or message me.
 
-````
+
 
 ---
 
@@ -371,11 +371,4 @@ git push -u origin main
 * Create a `LICENSE` (MIT recommended) and add a short `CONTRIBUTING.md` if you plan to share code.
 
 ---
-
-If you want, I can:
-
-* generate the recommended `.gitignore` and `LICENSE` and show the exact commands to add & commit them, or
-* run through these commands interactively with exact outputs you get (paste outputs here and I’ll respond), or
-* produce a trimmed README variant if you want a shorter one.
-
-Tell me which of those you want next — or just run the commands above and paste any git output if something errors.
+```
